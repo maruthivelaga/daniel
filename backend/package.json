@@ -1,0 +1,58 @@
+{
+  "name": "futuristic-coding-platform-backend",
+  "version": "1.0.0",
+  "description": "Backend for futuristic educational coding platform with intelligent test generation",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "server": "node server.js",
+    "init-db": "node scripts/init-database.js",
+    "scrape": "node scraper/leetcode-scraper.js",
+    "analyze": "node test-intelligence/problem-understanding-engine.js",
+    "test-rules": "node test-intelligence/test-rules-engine.js",
+    "test-generator": "node test-intelligence/test-test-generator.js",
+    "test-judge": "node judge/test-judge.js",
+    "build-images": "docker build -t judge-python:latest docker/judge-python && docker build -t judge-java:latest docker/judge-java && docker build -t judge-cpp:latest docker/judge-cpp",
+    "test": "jest --coverage",
+    "lint": "eslint .",
+    "migrate": "node scripts/migrate.js"
+  },
+  "keywords": [
+    "leetcode",
+    "coding",
+    "interview",
+    "education",
+    "judge"
+  ],
+  "author": "Your Team",
+  "license": "MIT",
+  "dependencies": {
+    "axios": "^1.6.0",
+    "bcryptjs": "^2.4.3",
+    "bull": "^4.11.5",
+    "cheerio": "^1.0.0-rc.12",
+    "cors": "^2.8.5",
+    "dockerode": "^4.0.0",
+    "dotenv": "^16.3.1",
+    "express": "^4.18.2",
+    "express-rate-limit": "^7.1.0",
+    "helmet": "^7.1.0",
+    "joi": "^17.11.0",
+    "jsonwebtoken": "^9.0.2",
+    "mongoose": "^8.0.0",
+    "nodemailer": "^7.0.12",
+    "openai": "^4.20.0",
+    "redis": "^4.6.0",
+    "winston": "^3.11.0"
+  },
+  "devDependencies": {
+    "eslint": "^8.54.0",
+    "jest": "^29.7.0",
+    "nodemon": "^3.0.1",
+    "supertest": "^6.3.3"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

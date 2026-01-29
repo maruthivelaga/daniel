@@ -1,0 +1,387 @@
+'use client';
+
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import axios from 'axios';
+import { useAuthStore } from '@/store/authStore';
+
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE || 'http://localhost:3001/api';
+
+interface Contest {
+  _id: string;
+  contest_id: string;
+  title: string;
+  description: string;
+  type: 'global' | 'local';
+  status: 'upcoming' | 'active' | 'completed';
+  start_time: string;
+  end_time: string;
+  duration_minutes: number;
+  problems: any[];
+  participant_count: number;
+  source: {
+    origin: string;
+    url?: string;
+    external_id?: string;
+  };
+}
+
+interface CodeforcesContest {
+  contest_id: string;
+  title: string;
+  description: string;
+  type: string;
+  status: 'upcoming' | 'active' | 'completed';
+  start_time: string;
+  end_time: string;
+  duration_minutes: number;
+  source: {
+    origin: 'codeforces';
+    external_id: string;
+    url: string;
+  };
+}
+
+export default function ContestsPage() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const { token } = useAuthStore();
+  const [typeFilter, setTypeFilter] = useState<'all' | 'global' | 'local'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'upcoming' | 'active' | 'completed'>('all');
+  const [showCodeforces, setShowCodeforces] = useState(true);
+  
+  // Fetch local contests
+  const { data: contestsData, isLoading } = useQuery({
+    queryKey: ['contests', typeFilter, statusFilter],
+    queryFn: async () => {
+      const { data } = await axios.get(
+        `${API_BASE}/contests?type=${typeFilter}&status=${statusFilter}&limit=50`
+      );
+      return data.data;
+    }
+  });
+
+  // Fetch Codeforces contests
+  const { data: codeforcesData, isLoading: cfLoading } = useQuery({
+    queryKey: ['codeforces-contests'],
+    queryFn: async () => {
+      const { data } = await axios.get(`${API_BASE}/contests/external/codeforces/all?upcoming=10&recent=5`);
+      return data.data;
+    },
+    enabled: showCodeforces,
+    staleTime: 5 * 60 * 1000, // Cache for 5 minutes
+  });
+  
+  // Register for contest mutation
+  const registerMutation = useMutation({
+    mutationFn: async (contestId: string) => {
+      const { data } = await axios.post(
+        `${API_BASE}/contests/${contestId}/register`,
+        {},
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      return data;
+    },
+    onSuccess: () => {
+      alert('Successfully registered for contest!');
+      queryClient.invalidateQueries({ queryKey: ['contests'] });
+    },
+    onError: (error: any) => {
+      alert(error.response?.data?.message || 'Failed to register');
+    }
+  });
+  
+  const formatDate = (dateStr: string) => {
+    return new Date(dateStr).toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  };
+  
+  const getStatusBadge = (status: string) => {
+    const styles = {
+      upcoming: 'bg-blue-100 text-blue-800',
+      active: 'bg-green-100 text-green-800',
+      completed: 'bg-gray-100 text-gray-800'
+    };
+    return (
+      <span className={`px-3 py-1 rounded-full text-xs font-medium ${styles[status as keyof typeof styles]}`}>
+        {status.toUpperCase()}
+      </span>
+    );
+  };
+  
+  const getTypeBadge = (type: string, origin?: string) => {
+    if (origin === 'codeforces') {
+      return (
+        <span className="px-2 py-1 rounded text-xs bg-red-100 text-red-800 font-medium">
+          🏆 Codeforces
+        </span>
+      );
+    }
+    const isGlobal = type === 'global';
+    return (
+      <span className={`px-2 py-1 rounded text-xs ${
+        isGlobal ? 'bg-purple-100 text-purple-800' : 'bg-orange-100 text-orange-800'
+      }`}>
+        {isGlobal ? '🌍 Global' : '📍 Local'}
+      </span>
+    );
+  };
+
+  const renderCodeforcesCard = (contest: CodeforcesContest) => {
+    return (
+      <a
+        key={contest.contest_id}
+        href={contest.source.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="bg-white rounded-lg shadow hover:shadow-lg transition-all border-l-4 border-red-500 block"
+      >
+        <div className="p-6">
+          <div className="flex items-start justify-between">
+            <div className="flex-1">
+              <div className="flex items-center space-x-3 mb-2">
+                <h2 className="text-xl font-semibold text-gray-900">{contest.title}</h2>
+                {getTypeBadge(contest.type, 'codeforces')}
+                {getStatusBadge(contest.status)}
+                <svg className="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                </svg>
+              </div>
+              
+              <p className="text-gray-600 mb-3">{contest.description}</p>
+              
+              <div className="flex flex-wrap gap-6 text-sm text-gray-500">
+                <div>
+                  <span className="font-medium">Start:</span> {formatDate(contest.start_time)}
+                </div>
+                <div>
+                  <span className="font-medium">Duration:</span> {contest.duration_minutes} minutes
+                </div>
+                <div>
+                  <span className="font-medium">Platform:</span> Codeforces
+                </div>
+              </div>
+              
+              <div className="mt-3 text-xs text-gray-500 flex items-center">
+                <span className="bg-gray-100 px-2 py-1 rounded">
+                  Click to open on Codeforces.com ↗
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </a>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50 py-8">
+      <div className="max-w-7xl mx-auto px-4">
+        {/* Header */}
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-gray-900">Contests</h1>
+          <p className="mt-2 text-gray-600">
+            Compete in local contests or participate in Codeforces global competitions
+          </p>
+        </div>
+
+        {/* Filters */}
+        <div className="bg-white rounded-lg shadow p-4 mb-6">
+          <div className="flex flex-wrap gap-4 items-end">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Type</label>
+              <select
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value as any)}
+                className="border border-gray-300 rounded-lg px-4 py-2"
+              >
+                <option value="all">All Types</option>
+                <option value="global">Global (Scraped)</option>
+                <option value="local">Local (Admin Created)</option>
+              </select>
+            </div>
+            
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as any)}
+                className="border border-gray-300 rounded-lg px-4 py-2"
+              >
+                <option value="all">All Statuses</option>
+                <option value="upcoming">Upcoming</option>
+                <option value="active">Active</option>
+                <option value="completed">Completed</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                <input
+         /* Local Contests List */}
+        {isLoading ? (
+          <div className="bg-white rounded-lg shadow p-8 text-center">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
+            <p className="mt-4 text-gray-600">Loading contests...</p>
+          </div>
+        ) : contestsData && contestsData.contests.length > 0 ? (
+          <div className="space-y-4">
+            {contestsData.contests.map((contest: Contest) => (
+              <div key={contest._id} className="bg-white rounded-lg shadow hover:shadow-md transition-shadow border-l-4 border-blue-500">
+                <div className="p-6">
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <div className="flex items-center space-x-3 mb-2">
+                        <h2 className="text-xl font-semibold text-gray-900">{contest.title}</h2>
+                        {getTypeBadge(contest.type, contest.source.origin-gray-800 mb-4 flex items-center">
+              <span className="bg-red-500 text-white px-3 py-1 rounded mr-3">CF</span>
+              Codeforces Contests
+            </h2>
+            
+            {cfLoading ? (
+              <div className="bg-white rounded-lg shadow p-8 text-center">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-red-600 mx-auto"></div>
+                <p className="mt-4 text-gray-600">Loading Codeforces contests...</p>
+              </div>
+            ) : codeforcesData ? (
+              <div className="space-y-6">
+                {/* Upcoming Codeforces Contests */}
+                {codeforcesData.upcoming && codeforcesData.upcoming.length > 0 && (
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-700 mb-3">
+                      📅 Upcoming ({codeforcesData.upcoming.length})
+                    </h3>
+                    <div className="space-y-3">
+                      {codeforcesData.upcoming.map(renderCodeforcesCard)}
+                    </div>
+                  </div>
+                )}
+
+                {/* Recent Codeforces Contests */}
+                {codeforcesData.recent && codeforcesData.recent.length > 0 && (
+                  <div>
+                    <h3 className="text-lg font-semibold text-gray-700 mb-3">
+                      ✅ Recent ({codeforcesData.recent.length})
+                    </h3>
+                    <div className="space-y-3">
+                      {codeforcesData.recent.map(renderCodeforcesCard)}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="bg-white rounded-lg shadow p-6 text-center text-gray-500">
+                Failed to load Codeforces contests. Please try again later.
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Local Contests Section */}
+        <div>
+          <h2 className="text-2xl font-bold text-gray-800 mb-4 flex items-center">
+            <span className="bg-blue-500 text-white px-3 py-1 rounded mr-3">LOCAL</span>
+            Platform Contests
+          </h2>
+        {isLoading ? (
+          <div className="bg-white rounded-lg shadow p-8 text-center">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
+            <p className="mt-4 text-gray-600">Loading contests...</p>
+          </div>
+        ) : contestsData && contestsData.contests.length > 0 ? (
+          <div className="space-y-4">
+            {contestsData.contests.map((contest: Contest) => (
+              <div key={contest._id} className="bg-white rounded-lg shadow hover:shadow-md transition-shadow">
+                <div className="p-6">
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <div className="flex items-center space-x-3 mb-2">
+                        <h2 className="text-xl font-semibold text-gray-900">{contest.title}</h2>
+                        {getTypeBadge(contest.type)}
+                        {getStatusBadge(contest.status)}
+                      </div>
+                      
+                      {contest.description && (
+                        <p className="text-gray-600 mb-3">{contest.description}</p>
+                      )}
+                      
+                      <div className="flex flex-wrap gap-6 text-sm text-gray-500">
+                        <div>
+                          <span className="font-medium">Start:</span> {formatDate(contest.start_time)}
+                        </div>
+                        <div>
+                          <span className="font-medium">Duration:</span> {contest.duration_minutes} minutes
+                        </div>
+                        <div>
+                          <span className="font-medium">Problems:</span> {contest.problems.length}
+                        </div>
+                        <div> || 0}
+                        </div>
+                        {contest.source.origin
+                        {contest.type === 'global' && (
+                          <div>
+                            <span className="font-medium">Source:</span> {contest.source.origin}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    
+                    <div className="ml-4 flex flex-col space-y-2">
+                      <button
+                        onClick={() => router.push(`/contests/${contest.contest_id}`)}
+                        className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 whitespace-nowrap"
+                      >
+                        View Details
+                      </button>
+                      
+                      {contest.status === 'upcoming' && token && (
+                        <button
+                          onClick={() => registerMutation.mutate(contest.contest_id)}
+                          disabled={registerMutation.isPending}
+                          className="bg-green-600 text-white px-4 py-2 rounded hover:bg-green-700 disabled:opacity-50 whitespace-nowrap"
+                        >
+                          Register
+                        </button>
+                      )}
+                      
+                      {contest.status === 'active' && (
+                        <button
+                          onClick={() => router.push(`/contests/${contest.contest_id}`)}
+                          className="bg-orange-600 text-white px-4 py-2 rounded hover:bg-orange-700 whitespace-nowrap"
+                        >
+                          Join Now
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="bg-white rounded-lg shadow p-12 text-center">
+            <p className="text-gray-500 text-lg">No contests found</p>
+            <p className="text-gray-400 text-sm mt-2">Try changing the filters or check back later</p>
+          </div>
+        )}
+
+        {/* Pagination */}
+        {contestsData && contestsData.pagination.total_pages > 1 && (
+          <div className="mt-6 flex justify-center">
+            <div className="bg-white rounded-lg shadow px-4 py-2">
+              <span className="text-sm text-gray-600">
+                Page {contestsData.pagination.current_page} of {contestsData.pagination.total_pages}
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
