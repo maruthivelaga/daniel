@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 
 interface UserProfile {
+  _id?: string;
   username: string;
   profile: {
     full_name?: string;
